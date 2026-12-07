@@ -53,6 +53,8 @@ CREATE TABLE buku (
   lokasi_rak VARCHAR(30),
   kondisi ENUM('baik','rusak ringan','rusak berat') NOT NULL DEFAULT 'baik',
   harga_sewa DECIMAL(12,2) NOT NULL DEFAULT 5000,
+  gambar VARCHAR(255) NULL, -- nama file sampul di uploads/buku/ (NULL = belum ada gambar)
+  aktif TINYINT(1) NOT NULL DEFAULT 1, -- 1 = tampil, 0 = diarsipkan (disembunyikan, riwayat tetap ada)
   FOREIGN KEY (kategori_id) REFERENCES kategori(id),
   INDEX idx_judul (judul)
 ) ENGINE=InnoDB;
@@ -96,14 +98,35 @@ CREATE TABLE pembayaran (
 ) ENGINE=InnoDB;
 
 -- ===== Data awal. Password semua akun: admin123 =====
+-- Urutan kategori menentukan id: Novel=1, Buku Pelajaran=2, Komik=3, Buku Anak=4
 INSERT INTO kategori (nama) VALUES ('Novel'), ('Buku Pelajaran'), ('Komik'), ('Buku Anak');
 
+-- 20 buku (5 per kategori). Penerbit dan tahun dikosongkan, bisa diisi lewat Kelola Buku > Edit.
+-- id 1-5 Buku Pelajaran, 6-10 Buku Anak, 11-15 Komik, 16-20 Novel.
 INSERT INTO buku (kategori_id, judul, penulis, penerbit, tahun, stok_total, stok_tersedia, lokasi_rak, kondisi, harga_sewa) VALUES
-(1, 'Laskar Pelangi', 'Andrea Hirata', 'Bentang Pustaka', 2005, 3, 2, 'A-01', 'baik', 5000),
-(1, 'Bumi Manusia', 'Pramoedya Ananta Toer', 'Lentera Dipantara', 1980, 2, 2, 'A-02', 'rusak ringan', 5000),
-(2, 'Matematika SMA Kelas X', 'Tim Penulis', 'Erlangga', 2021, 5, 5, 'B-01', 'baik', 4000),
-(3, 'Si Juki Anak Kos', 'Faza Meonk', 'Bukune', 2014, 2, 2, 'C-01', 'baik', 3000),
-(4, 'Kancil dan Buaya', 'Tim Kreatif', 'Gramedia', 2019, 4, 4, 'D-01', 'baik', 2000);
+(2, 'Mathematics for Computer Science', 'Eric Lehman, F. Thomson Leighton & Albert Meyer', NULL, NULL, 3, 3, 'B-01', 'baik', 4000),
+(2, 'Introduction to Algorithms', 'Thomas H. Cormen dkk.', NULL, NULL, 3, 3, 'B-02', 'baik', 4000),
+(2, 'Campbell Biology', 'Lisa Urry dkk.', NULL, NULL, 3, 3, 'B-03', 'baik', 4000),
+(2, 'University Physics', 'Hugh D. Young & Roger A. Freedman', NULL, NULL, 3, 3, 'B-04', 'baik', 4000),
+(2, 'Psychology', 'David G. Myers', NULL, NULL, 3, 3, 'B-05', 'baik', 4000),
+
+(4, 'The Little Prince', 'Antoine de Saint-Exupéry', NULL, NULL, 3, 3, 'D-01', 'baik', 2000),
+(4, 'Charlotte''s Web', 'E.B. White', NULL, NULL, 3, 3, 'D-02', 'baik', 2000),
+(4, 'Matilda', 'Roald Dahl', NULL, NULL, 3, 3, 'D-03', 'baik', 2000),
+(4, 'The Very Hungry Caterpillar', 'Eric Carle', NULL, NULL, 3, 3, 'D-04', 'baik', 2000),
+(4, 'Where the Wild Things Are', 'Maurice Sendak', NULL, NULL, 3, 3, 'D-05', 'baik', 2000),
+
+(3, 'Watchmen', 'Alan Moore & Dave Gibbons', NULL, NULL, 3, 3, 'C-01', 'baik', 3000),
+(3, 'Maus', 'Art Spiegelman', NULL, NULL, 3, 3, 'C-02', 'baik', 3000),
+(3, 'Berserk', 'Kentaro Miura', NULL, NULL, 3, 3, 'C-03', 'baik', 3000),
+(3, 'Monster', 'Naoki Urasawa', NULL, NULL, 3, 3, 'C-04', 'baik', 3000),
+(3, 'V for Vendetta', 'Alan Moore & David Lloyd', NULL, NULL, 3, 3, 'C-05', 'baik', 3000),
+
+(1, 'Crime and Punishment', 'Fyodor Dostoevsky', NULL, NULL, 3, 2, 'A-01', 'baik', 5000),
+(1, '1984', 'George Orwell', NULL, NULL, 3, 3, 'A-02', 'baik', 5000),
+(1, 'The Stranger', 'Albert Camus', NULL, NULL, 3, 3, 'A-03', 'rusak ringan', 5000),
+(1, 'One Hundred Years of Solitude', 'Gabriel García Márquez', NULL, NULL, 3, 3, 'A-04', 'baik', 5000),
+(1, 'The Metamorphosis', 'Franz Kafka', NULL, NULL, 3, 3, 'A-05', 'baik', 5000);
 
 INSERT INTO anggota (kode_anggota, nama, telepon, alamat) VALUES
 ('LA-0001', 'Budi Santoso', '081234567801', 'Jl. Diponegoro 10, Salatiga'),
@@ -114,10 +137,11 @@ INSERT INTO users (nama, email, password, role, anggota_id) VALUES
 ('Budi Santoso',    'user@lentera.test',  '$2b$10$ODEeOtefgEB9k09p6f2zKuxybHPzY8po4DZ17/btnq6q18kkYk6Lu', 'user',  1),
 ('Siti Rahayu',     'siti@lentera.test',  '$2b$10$ODEeOtefgEB9k09p6f2zKuxybHPzY8po4DZ17/btnq6q18kkYk6Lu', 'user',  2);
 
--- Budi: 1 pinjaman aktif yang sudah dibayar (ada QR). Siti: pinjaman selesai terlambat dengan denda belum dibayar.
+-- Budi: 1 pinjaman aktif yang sudah dibayar (Crime and Punishment, ada QR).
+-- Siti: pinjaman Watchmen selesai terlambat dengan denda belum dibayar.
 INSERT INTO peminjaman (anggota_id, buku_id, petugas_id, biaya_sewa, tgl_pinjam, jatuh_tempo, tgl_kembali, denda, status, token) VALUES
-(1, 1, NULL, 5000, DATE_SUB(CURDATE(), INTERVAL 2 DAY), DATE_ADD(CURDATE(), INTERVAL 5 DAY), NULL, 0, 'dipinjam', 'd3a0b1c2d3e4f5061728394a5b6c7d8e'),
-(2, 4, 1, 3000, DATE_SUB(CURDATE(), INTERVAL 14 DAY), DATE_SUB(CURDATE(), INTERVAL 7 DAY), DATE_SUB(CURDATE(), INTERVAL 4 DAY), 3000, 'selesai', 'f1e2d3c4b5a60718293a4b5c6d7e8f90');
+(1, 16, NULL, 5000, DATE_SUB(CURDATE(), INTERVAL 2 DAY), DATE_ADD(CURDATE(), INTERVAL 5 DAY), NULL, 0, 'dipinjam', 'd3a0b1c2d3e4f5061728394a5b6c7d8e'),
+(2, 11, 1, 3000, DATE_SUB(CURDATE(), INTERVAL 14 DAY), DATE_SUB(CURDATE(), INTERVAL 7 DAY), DATE_SUB(CURDATE(), INTERVAL 4 DAY), 3000, 'selesai', 'f1e2d3c4b5a60718293a4b5c6d7e8f90');
 
 INSERT INTO pembayaran (kode_bayar, anggota_id, peminjaman_id, jenis, metode, jumlah, status, dibayar_pada) VALUES
 ('PAY-DEMO-0001', 1, 1, 'sewa', 'tunai', 5000, 'berhasil', DATE_SUB(NOW(), INTERVAL 2 DAY)),

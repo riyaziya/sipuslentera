@@ -14,7 +14,7 @@ function menu(string $href, string $teks, string $skrip): string {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($judul) ?> - Lentera Pustaka</title>
-    <link rel="stylesheet" href="<?= e(url('css/style.css')) ?>">
+    <link rel="stylesheet" href="<?= e(url('css/style.css')) ?>?v=<?= (int)@filemtime(__DIR__ . '/../css/style.css') ?>">
 </head>
 <body>
 <header class="topbar">

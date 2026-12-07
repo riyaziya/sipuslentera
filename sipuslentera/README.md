@@ -65,7 +65,7 @@ admin/                   buku, buku_form, buku_hapus, peminjaman, kembali, pemba
 js/                      qrcode.js (pembuat QR), html5-qrcode.min.js (pemindai)
 ```
 
-### Keamanan
+## Keamanan
 
 Prepared statement (anti SQL injection), `htmlspecialchars` lewat `e()` (anti XSS), `password_hash`,
 token CSRF di semua form POST, hak akses dicek di server, biaya/denda dihitung di server,

@@ -6,7 +6,7 @@ $judul = 'Kelola Buku';
 $q = trim($_GET['q'] ?? '');
 $st = $pdo->prepare(
     "SELECT b.*, k.nama AS kategori FROM buku b JOIN kategori k ON k.id = b.kategori_id
-     WHERE b.judul LIKE ? OR b.penulis LIKE ? ORDER BY b.id DESC"
+     WHERE b.aktif = 1 AND (b.judul LIKE ? OR b.penulis LIKE ?) ORDER BY b.id DESC" // [BARU] hanya buku aktif
 );
 $st->execute(["%$q%", "%$q%"]);
 $rows = $st->fetchAll();
@@ -20,12 +20,22 @@ require __DIR__ . '/../includes/header.php';
 </form>
 <div class="tabel-bungkus">
 <table>
-    <thead><tr><th>#</th><th>Judul</th><th>Penulis</th><th>Kategori</th><th>Rak</th><th>Stok</th><th>Sewa</th><th>Kondisi</th><th>Aksi</th></tr></thead>
+    <thead><tr><th>#</th><th>Sampul</th><th>Judul</th><th>Penulis</th><th>Kategori</th><th>Rak</th><th>Stok</th><th>Sewa</th><th>Kondisi</th><th>Aksi</th></tr></thead>
     <tbody>
-    <?php if (!$rows): ?><tr><td colspan="9" class="tengah redup">Tidak ada data.</td></tr><?php endif; ?>
+    <?php if (!$rows): ?><tr><td colspan="10" class="tengah redup">Tidak ada data.</td></tr><?php endif; ?>
     <?php foreach ($rows as $b): ?>
         <tr>
             <td><?= (int)$b['id'] ?></td>
+            <td>
+                <?php $urlGambar = gambarBukuUrl($b['gambar'] ?? null); ?>
+                <?php if ($urlGambar): ?>
+                    <img class="thumb" src="<?= e($urlGambar) ?>" alt="Sampul <?= e($b['judul']) ?>" loading="lazy"
+                         style="width:40px;height:56px;object-fit:cover;border-radius:4px;display:block">
+                <?php else: ?>
+                    <span class="thumb" aria-hidden="true"
+                          style="width:40px;height:56px;border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:bold;background:hsl(<?= crc32($b['judul']) % 360 ?> 55% 88%)"><?= e(inisialJudul($b['judul'])) ?></span>
+                <?php endif; ?>
+            </td>
             <td><b><?= e($b['judul']) ?></b><br><small class="redup"><?= e($b['penerbit']) ?> <?= e((string)$b['tahun']) ?></small></td>
             <td><?= e($b['penulis']) ?></td>
             <td><?= e($b['kategori']) ?></td>

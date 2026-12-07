@@ -12,6 +12,8 @@ const LAMA_PINJAM_HARI  = 7;     // jatuh tempo = tanggal bayar + 7 hari
 const TARIF_DENDA_HARI  = 1000;  // Rp per hari keterlambatan
 const MAKS_PINJAM       = 3;     // maksimal buku aktif (termasuk yang menunggu bayar) per anggota
 const BATAS_BAYAR_MENIT = 60;    // reservasi yang tidak dibayar dibatalkan otomatis
+const GAMBAR_MAKS_KB    = 2048;  // [BARU] ukuran maksimal gambar sampul buku (KB)
+const GAMBAR_DIR        = __DIR__ . '/../uploads/buku/'; // [BARU] folder penyimpanan gambar sampul
 
 // BASE_URL otomatis, misalnya "/sipuslentera" saat berada di htdocs/sipuslentera
 (function () {

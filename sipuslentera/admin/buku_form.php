@@ -6,7 +6,8 @@ wajibLogin(['admin']);
 $id = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 $edit = $id > 0;
 $d = ['kategori_id' => '', 'judul' => '', 'penulis' => '', 'penerbit' => '', 'tahun' => '',
-      'stok_total' => 1, 'lokasi_rak' => '', 'kondisi' => 'baik', 'harga_sewa' => 5000];
+      'stok_total' => 1, 'lokasi_rak' => '', 'kondisi' => 'baik', 'harga_sewa' => 5000,
+      'gambar' => null];
 
 if ($edit) {
     $st = $pdo->prepare('SELECT * FROM buku WHERE id = ?');
@@ -41,65 +42,129 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Tahun tidak valid.';
     } elseif (!in_array($d['kondisi'], ['baik', 'rusak ringan', 'rusak berat'], true)) {
         $error = 'Kondisi tidak valid.';
+    } elseif (($errGambar = cekGambarBuku($_FILES['gambar'] ?? null)) !== null) {
+        $error = $errGambar;
     } else {
-        if ($edit) {
-            // stok_tersedia = stok_total - jumlah yang sedang dipinjam
-            $c = $pdo->prepare("SELECT COUNT(*) FROM peminjaman WHERE buku_id = ? AND status IN ('menunggu_bayar','dipinjam')");
-            $c->execute([$id]);
-            $dipinjam = (int)$c->fetchColumn();
-            if ($stok < $dipinjam) {
-                $error = "Stok total tidak boleh kurang dari jumlah yang sedang dipinjam ($dipinjam).";
+        // true bila admin memilih file gambar yang valid
+        $adaUnggahan = isset($_FILES['gambar']) && ($_FILES['gambar']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK;
+        $baru = null; // nama file gambar yang baru disimpan (dibersihkan bila database gagal)
+
+        try {
+            if ($edit) {
+                // stok_tersedia = stok_total - jumlah yang sedang dipinjam
+                $c = $pdo->prepare("SELECT COUNT(*) FROM peminjaman WHERE buku_id = ? AND status IN ('menunggu_bayar','dipinjam')");
+                $c->execute([$id]);
+                $dipinjam = (int)$c->fetchColumn();
+                if ($stok < $dipinjam) {
+                    $error = "Stok total tidak boleh kurang dari jumlah yang sedang dipinjam ($dipinjam).";
+                } else {
+                    // gambar akhir: unggahan baru > centang hapus > tetap
+                    $gambarLama = $row['gambar'] ?? null;
+                    $gambarAkhir = $gambarLama;
+                    if ($adaUnggahan) {
+                        $baru = simpanGambarBuku($_FILES['gambar']);
+                        $gambarAkhir = $baru;
+                    } elseif (!empty($_POST['hapus_gambar'])) {
+                        $gambarAkhir = null;
+                    }
+
+                    $pdo->prepare('UPDATE buku SET kategori_id=?, judul=?, penulis=?, penerbit=?, tahun=?, stok_total=?, stok_tersedia=?, lokasi_rak=?, kondisi=?, harga_sewa=?, gambar=? WHERE id=?')
+                        ->execute([(int)$d['kategori_id'], $d['judul'], $d['penulis'], $d['penerbit'] ?: null, $tahun, $stok, $stok - $dipinjam, $d['lokasi_rak'] ?: null, $d['kondisi'], $d['harga_sewa'], $gambarAkhir, $id]);
+
+                    // hapus file lama HANYA setelah UPDATE berhasil
+                    if ($gambarAkhir !== $gambarLama) hapusGambarBuku($gambarLama);
+
+                    flash('sukses', 'Buku diperbarui.');
+                    redirect('admin/buku.php');
+                }
             } else {
-                $pdo->prepare('UPDATE buku SET kategori_id=?, judul=?, penulis=?, penerbit=?, tahun=?, stok_total=?, stok_tersedia=?, lokasi_rak=?, kondisi=?, harga_sewa=? WHERE id=?')
-                    ->execute([(int)$d['kategori_id'], $d['judul'], $d['penulis'], $d['penerbit'] ?: null, $tahun, $stok, $stok - $dipinjam, $d['lokasi_rak'] ?: null, $d['kondisi'], $d['harga_sewa'], $id]);
-                flash('sukses', 'Buku diperbarui.');
+                if ($adaUnggahan) $baru = simpanGambarBuku($_FILES['gambar']);
+                $pdo->prepare('INSERT INTO buku (kategori_id, judul, penulis, penerbit, tahun, stok_total, stok_tersedia, lokasi_rak, kondisi, harga_sewa, gambar) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+                    ->execute([(int)$d['kategori_id'], $d['judul'], $d['penulis'], $d['penerbit'] ?: null, $tahun, $stok, $stok, $d['lokasi_rak'] ?: null, $d['kondisi'], $d['harga_sewa'], $baru]);
+                flash('sukses', 'Buku ditambahkan.');
                 redirect('admin/buku.php');
             }
-        } else {
-            $pdo->prepare('INSERT INTO buku (kategori_id, judul, penulis, penerbit, tahun, stok_total, stok_tersedia, lokasi_rak, kondisi, harga_sewa) VALUES (?,?,?,?,?,?,?,?,?,?)')
-                ->execute([(int)$d['kategori_id'], $d['judul'], $d['penulis'], $d['penerbit'] ?: null, $tahun, $stok, $stok, $d['lokasi_rak'] ?: null, $d['kondisi'], $d['harga_sewa']]);
-            flash('sukses', 'Buku ditambahkan.');
-            redirect('admin/buku.php');
+        } catch (RuntimeException $ex) { // [BARU] menangkap PDOException dan gagal simpan gambar
+            hapusGambarBuku($baru);      // [BARU] buang file baru agar tidak jadi sampah
+            $error = 'Buku gagal disimpan. Coba lagi.';
         }
     }
 }
 
 $judul = $edit ? 'Edit Buku' : 'Tambah Buku';
+$urlGambar = gambarBukuUrl($d['gambar'] ?? null); // [BARU]
 require __DIR__ . '/../includes/header.php';
 ?>
-<h1><?= e($judul) ?></h1>
-<form method="post" class="kartu form-kecil">
-    <?php if ($error): ?><p class="alert error"><?= e($error) ?></p><?php endif; ?>
-    <?= csrfField() ?>
-    <?php if ($edit): ?><input type="hidden" name="id" value="<?= $id ?>"><?php endif; ?>
-    <label>Judul *</label>
-    <input type="text" name="judul" required value="<?= e((string)$d['judul']) ?>">
-    <label>Penulis *</label>
-    <input type="text" name="penulis" required value="<?= e((string)$d['penulis']) ?>">
-    <label>Penerbit</label>
-    <input type="text" name="penerbit" value="<?= e((string)$d['penerbit']) ?>">
-    <label>Kategori *</label>
-    <select name="kategori_id" required>
-        <option value="">-- pilih --</option>
-        <?php foreach ($kategori as $k): ?>
-            <option value="<?= (int)$k['id'] ?>" <?= (int)$d['kategori_id'] === (int)$k['id'] ? 'selected' : '' ?>><?= e($k['nama']) ?></option>
-        <?php endforeach; ?>
-    </select>
-    <div class="dua-kolom">
-        <div><label>Tahun</label><input type="number" name="tahun" value="<?= e((string)$d['tahun']) ?>"></div>
-        <div><label>Stok total</label><input type="number" name="stok_total" min="0" value="<?= e((string)$d['stok_total']) ?>"></div>
-    </div>
-    <label>Harga sewa per peminjaman (Rp)</label>
-    <input type="number" name="harga_sewa" min="0" step="500" required value="<?= e((string)$d['harga_sewa']) ?>">
-    <label>Lokasi rak</label>
-    <input type="text" name="lokasi_rak" value="<?= e((string)$d['lokasi_rak']) ?>">
-    <label>Kondisi</label>
-    <select name="kondisi">
-        <?php foreach (['baik', 'rusak ringan', 'rusak berat'] as $kd): ?>
-            <option <?= $d['kondisi'] === $kd ? 'selected' : '' ?>><?= e($kd) ?></option>
-        <?php endforeach; ?>
-    </select>
-    <button class="tombol blok" type="submit">Simpan</button>
-    <a class="tombol abu blok" href="buku.php">Batal</a>
-</form>
+
+<!-- [BARU] seluruh form di bawah ini -->
+<div class="kartu">
+    <h2><?= e($judul) ?></h2>
+
+    <?php if ($error !== ''): ?>
+        <div class="alert error"><?= e($error) ?></div>
+    <?php endif; ?>
+
+    <form method="post" enctype="multipart/form-data">
+        <?= csrfField() ?>
+        <?php if ($edit): ?>
+            <input type="hidden" name="id" value="<?= (int)$id ?>">
+        <?php endif; ?>
+
+        <label for="judul">Judul</label>
+        <input type="text" id="judul" name="judul" value="<?= e((string)$d['judul']) ?>" required>
+
+        <label for="penulis">Penulis</label>
+        <input type="text" id="penulis" name="penulis" value="<?= e((string)$d['penulis']) ?>" required>
+
+        <label for="penerbit">Penerbit</label>
+        <input type="text" id="penerbit" name="penerbit" value="<?= e((string)$d['penerbit']) ?>">
+
+        <label for="kategori_id">Kategori</label>
+        <select id="kategori_id" name="kategori_id" required>
+            <option value="">-- Pilih kategori --</option>
+            <?php foreach ($kategori as $k): ?>
+                <option value="<?= (int)$k['id'] ?>" <?= (int)$d['kategori_id'] === (int)$k['id'] ? 'selected' : '' ?>>
+                    <?= e($k['nama']) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+
+        <label for="tahun">Tahun terbit</label>
+        <input type="number" id="tahun" name="tahun" value="<?= e((string)$d['tahun']) ?>">
+
+        <label for="stok_total">Stok total</label>
+        <input type="number" id="stok_total" name="stok_total" min="0" value="<?= e((string)$d['stok_total']) ?>" required>
+
+        <label for="lokasi_rak">Lokasi rak</label>
+        <input type="text" id="lokasi_rak" name="lokasi_rak" value="<?= e((string)$d['lokasi_rak']) ?>">
+
+        <label for="kondisi">Kondisi</label>
+        <select id="kondisi" name="kondisi">
+            <?php foreach (['baik', 'rusak ringan', 'rusak berat'] as $kd): ?>
+                <option value="<?= e($kd) ?>" <?= $d['kondisi'] === $kd ? 'selected' : '' ?>><?= e($kd) ?></option>
+            <?php endforeach; ?>
+        </select>
+
+        <label for="harga_sewa">Harga sewa (Rp)</label>
+        <input type="number" id="harga_sewa" name="harga_sewa" min="0" step="500" value="<?= e((string)$d['harga_sewa']) ?>" required>
+
+        <label for="gambar">Gambar sampul (JPG/PNG/WEBP, maks 2 MB)</label>
+        <?php if ($urlGambar): ?>
+            <p><img src="<?= e($urlGambar) ?>" alt="Sampul saat ini" style="width:90px;border-radius:6px"></p>
+        <?php endif; ?>
+        <input type="file" id="gambar" name="gambar" accept="image/jpeg,image/png,image/webp">
+
+        <?php if ($urlGambar): ?>
+            <label>
+                <input type="checkbox" name="hapus_gambar" value="1"> Hapus gambar saat ini
+            </label>
+        <?php endif; ?>
+
+        <p>
+            <button type="submit" class="tombol"><?= $edit ? 'Simpan perubahan' : 'Tambah buku' ?></button>
+            <a href="<?= e(url('admin/buku.php')) ?>" class="tombol abu">Batal</a>
+        </p>
+    </form>
+</div>
+
 <?php require __DIR__ . '/../includes/footer.php'; ?>

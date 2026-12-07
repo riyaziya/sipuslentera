@@ -10,7 +10,7 @@ $kat = (int)($_GET['kategori'] ?? 0);
 
 $sql = "SELECT b.*, k.nama AS kategori FROM buku b
         JOIN kategori k ON k.id = b.kategori_id
-        WHERE (b.judul LIKE :q1 OR b.penulis LIKE :q2)";
+        WHERE b.aktif = 1 AND (b.judul LIKE :q1 OR b.penulis LIKE :q2)"; // [BARU] hanya buku aktif
 $par = [':q1' => "%$q%", ':q2' => "%$q%"];
 if ($kat > 0) {
     $sql .= ' AND b.kategori_id = :kat';
@@ -58,34 +58,45 @@ require __DIR__ . '/includes/header.php';
     <button class="tombol" type="submit">Cari</button>
 </form>
 
-<div class="tabel-bungkus">
-<table>
-    <thead><tr><th>Judul</th><th>Penulis</th><th>Kategori</th><th>Rak</th><th>Stok</th><th>Sewa</th><th>Kondisi</th><th>Aksi</th></tr></thead>
-    <tbody>
-    <?php if (!$buku): ?><tr><td colspan="8" class="tengah redup">Buku tidak ditemukan.</td></tr><?php endif; ?>
-    <?php foreach ($buku as $b): ?>
-        <tr>
-            <td><b><?= e($b['judul']) ?></b><br><small class="redup"><?= e($b['penerbit']) ?> <?= e((string)$b['tahun']) ?></small></td>
-            <td><?= e($b['penulis']) ?></td>
-            <td><?= e($b['kategori']) ?></td>
-            <td><?= e($b['lokasi_rak']) ?></td>
-            <td><?= (int)$b['stok_tersedia'] ?> / <?= (int)$b['stok_total'] ?></td>
-            <td><?= e(rupiah($b['harga_sewa'])) ?></td>
-            <td>
-                <?= badgeKondisi($b['kondisi']) ?>
-                <?php if ($role === 'user' || $role === 'admin'): ?>
-                    <form method="post" action="kondisi_update.php" class="inline">
-                        <?= csrfField() ?>
-                        <input type="hidden" name="buku_id" value="<?= (int)$b['id'] ?>">
-                        <select name="kondisi" onchange="this.form.submit()" title="Ubah kondisi buku">
-                            <?php foreach (['baik', 'rusak ringan', 'rusak berat'] as $kd): ?>
-                                <option <?= $b['kondisi'] === $kd ? 'selected' : '' ?>><?= e($kd) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </form>
-                <?php endif; ?>
-            </td>
-            <td>
+<!-- Grid kartu menggantikan tabel -->
+<div class="grid-buku">
+<?php if (!$buku): ?>
+    <div class="kartu tengah redup">Buku tidak ditemukan.</div>
+<?php endif; ?>
+<?php foreach ($buku as $b): ?>
+    <article class="kartu-buku">
+        <div class="sampul">
+            <?php $urlGambar = gambarBukuUrl($b['gambar'] ?? null); ?>
+            <?php if ($urlGambar): ?>
+                <img src="<?= e($urlGambar) ?>" alt="Sampul <?= e($b['judul']) ?>" loading="lazy">
+            <?php else: ?>
+                <div class="sampul-kosong" style="--h: <?= crc32($b['judul']) % 360 ?>"><?= e(inisialJudul($b['judul'])) ?></div>
+            <?php endif; ?>
+            <span class="harga-sewa"><?= e(rupiah($b['harga_sewa'])) ?></span>
+        </div>
+
+        <div class="isi">
+            <h3><?= e($b['judul']) ?></h3>
+            <p class="redup"><?= e($b['penulis']) ?></p>
+            <p>
+                <span class="chip"><?= e($b['kategori']) ?></span>
+                <?php if ($b['lokasi_rak']): ?><span class="chip">Rak <?= e($b['lokasi_rak']) ?></span><?php endif; ?>
+            </p>
+            <p>Stok <?= (int)$b['stok_tersedia'] ?> / <?= (int)$b['stok_total'] ?> &middot; <?= badgeKondisi($b['kondisi']) ?></p>
+
+            <?php if ($role === 'user' || $role === 'admin'): ?>
+                <form method="post" action="kondisi_update.php" class="inline">
+                    <?= csrfField() ?>
+                    <input type="hidden" name="buku_id" value="<?= (int)$b['id'] ?>">
+                    <select name="kondisi" onchange="this.form.submit()" title="Ubah kondisi buku">
+                        <?php foreach (['baik', 'rusak ringan', 'rusak berat'] as $kd): ?>
+                            <option <?= $b['kondisi'] === $kd ? 'selected' : '' ?>><?= e($kd) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </form>
+            <?php endif; ?>
+
+            <div class="aksi-kartu">
             <?php if (!sudahLogin()): ?>
                 <a class="tombol kecil" href="login.php">Login untuk pinjam</a>
             <?php elseif ($role === 'user'): ?>
@@ -109,10 +120,9 @@ require __DIR__ . '/includes/header.php';
             <?php else: ?>
                 <a class="tombol kecil abu" href="admin/buku_form.php?id=<?= (int)$b['id'] ?>">Edit</a>
             <?php endif; ?>
-            </td>
-        </tr>
-    <?php endforeach; ?>
-    </tbody>
-</table>
+            </div>
+        </div>
+    </article>
+<?php endforeach; ?>
 </div>
 <?php require __DIR__ . '/includes/footer.php'; ?>

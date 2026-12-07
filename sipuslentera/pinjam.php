@@ -22,11 +22,15 @@ try {
         throw new RuntimeException('Kuota pinjam penuh (' . MAKS_PINJAM . ' buku).');
     }
 
-    $st = $pdo->prepare('SELECT judul, stok_tersedia, kondisi, harga_sewa FROM buku WHERE id = ? FOR UPDATE');
+    $st = $pdo->prepare('SELECT judul, stok_tersedia, kondisi, harga_sewa, aktif FROM buku WHERE id = ? FOR UPDATE'); // [BARU] ambil kolom aktif
     $st->execute([$bukuId]);
     $b = $st->fetch();
     if (!$b) {
         throw new RuntimeException('Buku tidak ditemukan.');
+    }
+    // [BARU] Tolak buku yang sudah diarsipkan
+    if ((int)$b['aktif'] !== 1) {
+        throw new RuntimeException('Buku ini sudah tidak tersedia di katalog.');
     }
     if ((int)$b['stok_tersedia'] < 1) {
         throw new RuntimeException('Stok buku habis.');
